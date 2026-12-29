@@ -2,11 +2,25 @@
 (function(){
   let settings=defaultSettings();
   let world=new World(settings);
+  // restore the locally saved world, if there is one, so a session can be
+  // picked back up where it left off instead of starting over every visit
+  const SAVE_KEY='evo-swarm-life-save-v1';
+  try{
+    const saved=localStorage.getItem(SAVE_KEY);
+    if(saved){ world=deserializeWorld(saved); settings=world.s; }
+  }catch(err){ /* corrupted or unavailable save: start fresh */ }
+  let lastSave=0;
+  function autosave(){
+    try{ localStorage.setItem(SAVE_KEY, serializeWorld(world)); lastSave=performance.now(); }catch(err){}
+  }
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) autosave(); });
+  window.addEventListener('beforeunload',autosave);
   let playing=false;
   let speed=20;
   let selected=null; // selected person for inspector
   let lastFrame=performance.now();
   let tickAccum=0;
+  let lastStatsRender=0;
 
   const cv=document.getElementById('cv');
   const ctx=cv.getContext('2d');
@@ -48,6 +62,7 @@
   // ---------- Controls ----------
   document.getElementById('playBtn').onclick=function(){
     playing=!playing; this.textContent=playing?'⏸ Pause':'▶ Play'; this.classList.toggle('active',playing);
+    if(!playing) autosave();
     document.getElementById('pauseInfo').style.display=playing?'none':'inline-block';
   };
   document.getElementById('speedSel').onchange=e=>speed=parseFloat(e.target.value);
@@ -66,7 +81,7 @@
     r.onload=()=>{ try{ world=deserializeWorld(r.result); settings=world.s; buildSettingsUI(); selected=null; refreshAll(); }catch(err){ alert('Could not load that file: '+err.message); } };
     r.readAsText(f);
   };
-  function newRun(){ world=new World({...settings}); selected=null; refreshAll(); }
+  function newRun(){ world=new World({...settings}); selected=null; try{localStorage.removeItem(SAVE_KEY);}catch(err){} autosave(); refreshAll(); }
 
   // ---------- Tabs ----------
   document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
@@ -228,12 +243,17 @@
     if(playing){
       tickAccum+=dt*speed/16.6;
       let steps=Math.floor(tickAccum); tickAccum-=steps;
-      steps=Math.min(steps,4000);
+      // cap work per frame and drop the backlog: a slow frame must not
+      // queue even more steps for the next one (the freeze spiral)
+      if(steps>60){ steps=60; tickAccum=0; }
       for(let i=0;i<steps;i++){ world.step(); if(world.people.filter(p=>p.alive).length===0) { playing=false; document.getElementById('playBtn').textContent='▶ Play'; break; } }
     }
     draw();
-    if(world.tick%12===0 || !playing){ renderDashboard(); if(playing===false) renderLog(); }
-    if(world.tick%30===0){ renderLog(); if(selected) renderInspector(); }
+    if(now-lastStatsRender>250 || !playing){
+      lastStatsRender=now;
+      renderDashboard(); renderLog(); if(selected) renderInspector();
+    }
+    if(playing && now-lastSave>10000) autosave();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

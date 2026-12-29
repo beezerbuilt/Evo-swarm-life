@@ -95,14 +95,14 @@ class World{
   isWater(x,y){
     const cx=this.riverCenterX(y);
     if(Math.abs(x-cx) < this.riverWidth*0.5) return true;
-    const d=Math.hypot(x-this.oasis.x,y-this.oasis.y);
+    const odx=x-this.oasis.x, ody=y-this.oasis.y, d=Math.sqrt(odx*odx+ody*ody);
     if(d<this.oasis.r*0.35) return true;
     return false;
   }
   waterDist(x,y){
     const cx=this.riverCenterX(y);
     const dr=Math.abs(x-cx)-this.riverWidth*0.5;
-    const doas=Math.hypot(x-this.oasis.x,y-this.oasis.y)-this.oasis.r*0.35;
+    const odx=x-this.oasis.x, ody=y-this.oasis.y, doas=Math.sqrt(odx*odx+ody*ody)-this.oasis.r*0.35;
     return Math.max(0,Math.min(dr,doas));
   }
   temperature(){ // -season..+season seasonal swing, centered ~18C
@@ -207,6 +207,7 @@ class World{
     const alivePeople=this.people.filter(p=>p.alive);
     // spatial grid for neighbor queries (simple)
     const grid=this.buildGrid(alivePeople);
+    this.lastGrid=grid;
 
     for(const p of alivePeople){
       this.sense(p,alivePeople,grid,temp,daylight);
@@ -216,7 +217,8 @@ class World{
       if(p.health<=0 || p.age>p.genes.longevity*90+15){ this.die(p, p.health<=0? this.lastCauseOf(p):'oldAge'); }
     }
     this.handleMating(alivePeople);
-    if(this.people.filter(p=>p.alive).length>this.stats.peakPop) this.stats.peakPop=this.people.filter(p=>p.alive).length;
+    let aliveCount=0; for(const p of this.people) if(p.alive) aliveCount++;
+    if(aliveCount>this.stats.peakPop) this.stats.peakPop=aliveCount;
     // population cap pressure: extra hunger drain if overcrowded
   }
 
@@ -231,15 +233,15 @@ class World{
     const r=Math.ceil(radius/cell);
     for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++){
       const arr=grid[(cx+dx)+','+(cy+dy)]; if(!arr)continue;
-      for(const o of arr){ if(o===p) continue; const d=Math.hypot(o.x-p.x,o.y-p.y); if(d<=radius) out.push({p:o,d}); }
+      for(const o of arr){ if(o===p) continue; const dx=o.x-p.x, dy=o.y-p.y, d2=dx*dx+dy*dy; if(d2<=radius*radius) out.push({p:o,d:Math.sqrt(d2)}); }
     }
     return out.sort((a,b)=>a.d-b.d);
   }
 
   nearestPlant(p,radius){
-    let best=null,bd=Infinity;
-    for(const pl of this.plants){ if(pl.amount<=0.5)continue; const d=Math.hypot(pl.x-p.x,pl.y-p.y); if(d<radius&&d<bd){bd=d;best=pl;} }
-    return best?{pl:best,d:bd}:null;
+    let best=null,bd2=radius*radius;
+    for(const pl of this.plants){ if(pl.amount<=0.5)continue; const dx=pl.x-p.x, dy=pl.y-p.y, d2=dx*dx+dy*dy; if(d2<bd2){bd2=d2;best=pl;} }
+    return best?{pl:best,d:Math.sqrt(bd2)}:null;
   }
 
   sense(p,all,gridObj,temp,daylight){
@@ -319,7 +321,7 @@ class World{
 
     // eat if near food & hungry enough — auto-eat when close and hungry
     if(p.hunger>0.15){
-      const near=this.plants.find(pl=>pl.amount>0.5 && Math.hypot(pl.x-p.x,pl.y-p.y)<22);
+      const near=this.plants.find(pl=>{ if(pl.amount<=0.5) return false; const dx=pl.x-p.x, dy=pl.y-p.y; return dx*dx+dy*dy<484; });
       if(near){ const bite=Math.min(near.amount, 3+strength*2); near.amount-=bite; p.hunger=clamp(p.hunger-bite*0.04,0,1); }
     }
     // drink when close to water's edge, not only when standing in it
@@ -353,10 +355,11 @@ class World{
   handleMating(all){
     // pair up people who both signal 'mate' and are close, opposite-ish sex, not currently pregnant
     const candidates=all.filter(p=>p.lastOutputs[3]>0.4 && p.health>0.4 && p.age>14 && !p.pregnant);
+    const grid=this.buildGrid(all);
     const used=new Set();
     for(const p of candidates){
       if(used.has(p.id)) continue;
-      const near=this.neighborsOf(p,this.lastGrid||this.buildGrid(all),22).filter(n=>n.p.lastOutputs[3]>0.3 && !used.has(n.p.id) && n.p.sex!==p.sex && n.p.age>14 && n.p.health>0.4);
+      const near=this.neighborsOf(p,grid,22).filter(n=>n.p.lastOutputs[3]>0.3 && !used.has(n.p.id) && n.p.sex!==p.sex && n.p.age>14 && n.p.health>0.4);
       if(near.length){
         const mate=near[0].p;
         used.add(p.id); used.add(mate.id);
@@ -445,9 +448,11 @@ class World{
   snapshotStats(){
     const alive=this.people.filter(p=>p.alive);
     const famStats={};
+    const aliveByFam={};
+    for(const p of alive) aliveByFam[p.familyId]=(aliveByFam[p.familyId]||0)+1;
     for(const fid in this.families){
       const f=this.families[fid];
-      famStats[fid]={name:f.name,hue:f.hue,alive:alive.filter(p=>p.familyId===fid).length,born:f.born,died:f.died};
+      famStats[fid]={name:f.name,hue:f.hue,alive:aliveByFam[fid]||0,born:f.born,died:f.died};
     }
     // genetic diversity: avg stddev across genes among alive
     let div=0;

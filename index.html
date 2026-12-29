@@ -54,6 +54,16 @@
   .pill b{color:var(--text)}
   #presetRow{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
   ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+  @media (max-width:760px){
+    main{flex-direction:column}
+    #left{flex:1 1 auto;min-height:0}
+    #right{width:100%;flex:0 0 42%;border-left:none;border-top:1px solid var(--line)}
+    header{gap:6px}
+    header h1{font-size:14px}
+    .btn{padding:6px 8px}
+    footer{gap:4px}
+    .pill{padding:2px 7px;font-size:10px}
+  }
 </style>
 </head>
 <body>
