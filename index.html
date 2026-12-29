@@ -1,0 +1,141 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Evo: Swarm Life</title>
+<meta name="claude:search" content="An artificial-life sandbox: 12 founding families of people with evolving genes and small neural-network brains survive, forage, pair off and reproduce on one map with a river, food-rich edges, and a central oasis. Runs continuously with play/pause and speed controls, a settings lab with sliders for world, physics, population and evolution parameters, a research dashboard (population, generation, genetic diversity, deaths by cause, inbreeding), a click-to-inspect panel showing one person's senses and brain decision, and save/load of the whole world as a file. Dark control-room style interface, looks like a simulation game or research tool.">
+<style>
+  :root{
+    --bg:#0b1115; --panel:#121a20; --panel2:#182229; --line:#24323b;
+    --text:#dce7ec; --sub:#8aa0ab; --accent:#5ec9a8; --accent2:#e0a85e;
+    --danger:#e06b6b; --water:#2f6f8f; --sand:#c9a876; --grass:#3c6b3f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px}
+  #app{display:flex;flex-direction:column;height:100vh}
+  header{display:flex;align-items:center;gap:8px;padding:8px max(12px, env(safe-area-inset-right,0px)) 8px max(12px, env(safe-area-inset-left,0px));background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:600;color:var(--accent)}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:5px 10px;border-radius:6px;cursor:pointer;font-size:12px}
+  .btn:hover{border-color:var(--accent)}
+  .btn.active{background:var(--accent);color:#06130f;border-color:var(--accent)}
+  select,input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:3px 6px;font-size:12px}
+  main{display:flex;flex:1;min-height:0}
+  #left{flex:1;display:flex;flex-direction:column;min-width:0}
+  #canvasWrap{position:relative;flex:1;overflow:hidden;background:#06100a}
+  canvas{display:block;width:100%;height:100%}
+  #right{width:320px;background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;flex-shrink:0}
+  .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .tab{flex:1;text-align:center;padding:8px 4px;cursor:pointer;color:var(--sub);font-size:12px;border-bottom:2px solid transparent}
+  .tab.active{color:var(--accent);border-color:var(--accent)}
+  .tabpane{display:none;padding:10px}
+  .tabpane.active{display:block}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px;margin-bottom:8px}
+  .stat h3{margin:0 0 4px;font-size:11px;color:var(--sub);font-weight:500;text-transform:uppercase;letter-spacing:.03em}
+  .stat .val{font-size:18px;font-weight:600;color:var(--accent)}
+  .row{display:flex;justify-content:space-between;margin-bottom:3px;font-size:12px}
+  .setting{margin-bottom:10px}
+  .setting label{display:block;font-size:12px;margin-bottom:2px;color:var(--text)}
+  .setting .desc{font-size:10px;color:var(--sub);margin-bottom:3px;line-height:1.3}
+  .setting input[type=range]{width:100%}
+  .setting .sv{float:right;color:var(--accent2)}
+  .grp{margin-bottom:14px}
+  .grp h4{margin:0 0 6px;font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid var(--line);padding-bottom:3px}
+  .log{font-size:11px;line-height:1.5;color:var(--sub);max-height:300px;overflow-y:auto}
+  .log div{border-bottom:1px solid var(--line);padding:3px 0}
+  .personbox{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px}
+  .barwrap{background:#0a1216;border-radius:3px;height:6px;overflow:hidden;margin:2px 0 6px}
+  .bar{height:100%;background:var(--accent)}
+  .inputgrid{display:grid;grid-template-columns:1fr auto;gap:2px 6px;font-size:10px;color:var(--sub)}
+  footer{display:flex;align-items:center;gap:6px;padding:6px max(12px, env(safe-area-inset-right,0px)) max(6px, env(safe-area-inset-bottom,0px)) max(12px, env(safe-area-inset-left,0px));background:var(--panel);border-top:1px solid var(--line);flex-wrap:wrap}
+  .pill{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px 10px;font-size:11px;color:var(--sub)}
+  .pill b{color:var(--text)}
+  #presetRow{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>⬡ EVO</h1>
+    <button class="btn" id="playBtn">▶ Play</button>
+    <select id="speedSel">
+      <option value="1">1×</option>
+      <option value="5">5×</option>
+      <option value="20" selected>20×</option>
+      <option value="100">100×</option>
+      <option value="500">500×</option>
+      <option value="2000">2000×</option>
+    </select>
+    <button class="btn" id="stepDayBtn">+1 day</button>
+    <button class="btn" id="stepGenBtn">+1 gen</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="saveBtn">Save world</button>
+    <button class="btn" id="loadBtn">Load world</button>
+    <input type="file" id="fileInput" style="display:none" accept="application/json">
+    <button class="btn" id="newBtn">New run</button>
+  </header>
+  <main>
+    <div id="left">
+      <div id="canvasWrap"><canvas id="cv"></canvas></div>
+      <footer>
+        <span class="pill">Day <b id="dayLbl">0</b></span>
+        <span class="pill">Year <b id="yearLbl">0</b></span>
+        <span class="pill">Pop <b id="popLbl">0</b></span>
+        <span class="pill">Births <b id="birthsLbl">0</b></span>
+        <span class="pill">Deaths <b id="deathsLbl">0</b></span>
+        <span class="pill" id="pauseInfo" style="display:none">Paused — click a person to inspect</span>
+      </footer>
+    </div>
+    <div id="right">
+      <div class="tabs">
+        <div class="tab active" data-tab="dash">Dashboard</div>
+        <div class="tab" data-tab="settings">Settings</div>
+        <div class="tab" data-tab="inspect">Inspector</div>
+        <div class="tab" data-tab="log">Log</div>
+      </div>
+
+      <div class="tabpane active" id="pane-dash">
+        <div class="stat"><h3>Population</h3><div class="val" id="d-pop">0</div><div class="row"><span>peak</span><span id="d-peak">0</span></div></div>
+        <div class="stat"><h3>Generation (avg)</h3><div class="val" id="d-gen">0.0</div></div>
+        <div class="stat"><h3>Genetic diversity</h3><div class="val" id="d-div">0%</div></div>
+        <div class="stat"><h3>Births / Deaths (total)</h3><div class="row"><span>Births</span><b id="d-births">0</b></div><div class="row"><span>Deaths</span><b id="d-deaths">0</b></div></div>
+        <div class="stat">
+          <h3>Deaths by cause</h3>
+          <div id="d-causes"></div>
+        </div>
+        <div class="stat">
+          <h3>Families</h3>
+          <div id="d-families" style="font-size:11px"></div>
+        </div>
+        <div class="stat">
+          <h3>Inbreeding</h3>
+          <div class="row"><span>Inbred pairings (total)</span><b id="d-inbreed">0</b></div>
+          <div class="row"><span>Sick-infant deaths</span><b id="d-sickinf">0</b></div>
+        </div>
+      </div>
+
+      <div class="tabpane" id="pane-settings">
+        <div id="presetRow"></div>
+        <div id="settingsHost"></div>
+      </div>
+
+      <div class="tabpane" id="pane-inspect">
+        <div id="inspectHost"><div class="desc">Pause the sim and click a person on the map to inspect them.</div></div>
+      </div>
+
+      <div class="tabpane" id="pane-log">
+        <div class="log" id="logHost"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="core.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
+
+</body></html>
